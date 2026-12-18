@@ -517,7 +517,7 @@ class KayanConfigPluginFunctionalTest {
                     targets {
                         jvm {
                             runtimeFlavor(
-                                selector = "sample.host.hostFlavor",
+                                selector = "sample.config.hostFlavor",
                                 keys = listOf("feature_search_enabled", "brand_name", "max_workspace_count"),
                             )
                         }
@@ -555,9 +555,9 @@ class KayanConfigPluginFunctionalTest {
                 val brandName: String = KayanConfig.BRAND_NAME
             """.trimIndent(),
         )
-        File(projectDir, "src/jvmMain/kotlin/sample/host/HostFlavor.kt").apply {
+        File(projectDir, "src/jvmMain/kotlin/sample/config/HostFlavor.kt").apply {
             parentFile.mkdirs()
-            writeText("package sample.host\n\nval hostFlavor: String? = System.getProperty(\"flavor\")\n")
+            writeText("package sample.config\n\nval hostFlavor: String? = System.getProperty(\"flavor\")\n")
         }
 
         gradleRunner(projectDir, "compileKotlinJvm").build()
@@ -568,7 +568,7 @@ class KayanConfigPluginFunctionalTest {
             "build/generated/kayan-targets/kotlin/jvmMain/sample/config/KayanConfig.kt",
         ).readText()
         assertTrue(expectText.contains("public val FEATURE_SEARCH_ENABLED: Boolean\n"))
-        assertTrue(actualText.contains("import sample.host.hostFlavor as kayanRuntimeFlavor"))
+        assertTrue(actualText.contains("import sample.config.hostFlavor as kayanRuntimeFlavor"))
         assertContainsNormalized(
             actualText,
             "public actual val BRAND_NAME: String = when (kayanRuntimeFlavor) { " +
