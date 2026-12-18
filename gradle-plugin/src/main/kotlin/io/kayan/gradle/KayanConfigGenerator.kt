@@ -80,6 +80,10 @@ internal object KayanConfigGenerator {
                 }
                 addKdoc(kdocFor(declarationMode, resolvedFlavor))
             }
+        val selector = runtimeFlavor?.let {
+            MemberName(it.selector.substringBeforeLast('.'), it.selector.substringAfterLast('.'))
+        }
+        var selectorUsed = false
 
         schema.entries
             .map { definition ->
@@ -92,13 +96,14 @@ internal object KayanConfigGenerator {
                 )
                     .bind()
                     .let { property ->
-                        if (runtimeFlavor != null && definition in runtimeFlavor.definitions) {
+                        if (runtimeFlavor != null && selector != null && definition in runtimeFlavor.definitions) {
                             runtimeFlavorProperty(
                                 definition = definition,
                                 property = property,
                                 runtimeFlavor = runtimeFlavor,
+                                selector = selector,
                                 declarationNullable = declarationNullability[definition],
-                            ).bind()
+                            ).bind().also { selectorUsed = selectorUsed || it !== property }
                         } else {
                             property
                         }
@@ -109,6 +114,12 @@ internal object KayanConfigGenerator {
         FileSpec.builder(packageName, className)
             .addKotlinDefaultImports(true, true)
             .indent("    ")
+            .apply {
+                if (selector != null && selectorUsed) {
+                    // Aliased so a generated property with the selector's simple name cannot shadow it.
+                    addAliasedImport(selector, selectorAlias(schema, className))
+                }
+            }
             .addType(objectSpec.build())
             .build()
             .toString()
@@ -152,6 +163,7 @@ internal object KayanConfigGenerator {
         definition: ConfigDefinition,
         property: PropertySpec,
         runtimeFlavor: RuntimeFlavorBranches,
+        selector: MemberName,
         declarationNullable: Boolean?,
     ): Either<GenerationError, PropertySpec> = either {
         val fallback = requireNotNull(property.initializer)
@@ -173,10 +185,6 @@ internal object KayanConfigGenerator {
             return@either property
         }
 
-        val selector = MemberName(
-            runtimeFlavor.selector.substringBeforeLast('.'),
-            runtimeFlavor.selector.substringAfterLast('.'),
-        )
         val initializer = CodeBlock.builder()
             .add("when·(%M)·{\n", selector)
             .indent()
@@ -398,6 +406,11 @@ private fun KayanDeclarationMode.requiredResolvedFlavorOrNull(
     -> requireNotNull(resolvedFlavorConfig) {
         "resolvedFlavorConfig is required when declarationMode is $this."
     }
+}
+
+private fun selectorAlias(schema: ConfigSchema, className: String): String {
+    val takenNames = schema.entries.map(ConfigDefinition::propertyName).toSet() + className
+    return generateSequence("kayanRuntimeFlavor") { "${it}_" }.first { it !in takenNames }
 }
 
 private fun KayanDeclarationMode.objectModifier(): KModifier? = when (this) {

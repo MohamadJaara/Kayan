@@ -92,7 +92,8 @@ internal fun runtimeFlavorSelectionEither(
 
     val definitionsByKey = schema.entries.associateBy(ConfigDefinition::jsonKey)
     val definitions = linkedSetOf<ConfigDefinition>()
-    runtimeFlavor.keys.map(String::trim).forEach { jsonKey ->
+    runtimeFlavor.keys.forEach { configuredKey ->
+        val jsonKey = configuredKey.takeIf(definitionsByKey::containsKey) ?: configuredKey.trim()
         val definition = definitionsByKey[jsonKey] ?: raise(
             PluginConfigurationError.UnknownRuntimeFlavorKey(
                 targetName = targetName,

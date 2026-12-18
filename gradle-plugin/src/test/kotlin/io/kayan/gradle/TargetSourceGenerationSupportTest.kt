@@ -13,7 +13,10 @@ import kotlin.test.assertFailsWith
 @OptIn(ExperimentalKayanGenerationApi::class)
 class TargetSourceGenerationSupportTest {
     private val runtimeFlavorSchema = ConfigSchema(
-        listOf(ConfigDefinition("search_enabled", "SEARCH_ENABLED", ConfigValueKind.BOOLEAN)),
+        listOf(
+            ConfigDefinition("search_enabled", "SEARCH_ENABLED", ConfigValueKind.BOOLEAN),
+            ConfigDefinition(" padded ", "PADDED", ConfigValueKind.BOOLEAN),
+        ),
     )
 
     @Test
@@ -124,7 +127,7 @@ class TargetSourceGenerationSupportTest {
     @Test
     fun validatesRuntimeFlavorSelection() {
         val selection = runtimeFlavorSelectionEither(
-            runtimeFlavor = KayanRuntimeFlavor(" sample.host.hostFlavor ", listOf(" search_enabled ")),
+            runtimeFlavor = KayanRuntimeFlavor(" sample.host.hostFlavor ", listOf(" search_enabled ", " padded ")),
             schema = runtimeFlavorSchema,
             targetName = "ios",
         ).getOrElse { throw it.toGradleException() }

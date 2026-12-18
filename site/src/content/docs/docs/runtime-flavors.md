@@ -36,14 +36,14 @@ kayan {
 in the mapped source set. `keys` are schema JSON keys. Every conventional target
 helper and `sourceSet("appleMain", "ios-shared") { ... }` accept the same block.
 
-Kayan imports the selector into the generated `actual` object and generates
-each listed key as a `when` over it:
+Kayan imports the selector under an alias that cannot clash with generated
+property names, and generates each listed key as a `when` over it:
 
 ```kotlin
-import com.example.buildconfig.hostFlavor
+import com.example.buildconfig.hostFlavor as kayanRuntimeFlavor
 
 public actual object KayanConfig {
-    public actual val SEARCH_ENABLED: Boolean = when (hostFlavor) {
+    public actual val SEARCH_ENABLED: Boolean = when (kayanRuntimeFlavor) {
         "dev" -> true
         else -> false
     }
@@ -64,6 +64,17 @@ public actual object KayanConfig {
 - Custom adapter values work the same way, using each flavor's rendered expression.
 - If a flavor resolves a listed key to `null` but the shared declaration is
   non-null, generation fails with the key and flavor name.
+
+## Selector contract
+
+Each listed property reads the selector once, when `KayanConfig` initializes.
+Set the selector before the first access to `KayanConfig` and keep it stable
+afterwards. A value that changes later does not update already initialized
+properties.
+
+Gradle still resolves `buildValue()` and other build-time decisions for the build
+flavor. Do not list keys whose value must match packaging, resources, or other
+build outputs.
 
 ## Errors
 

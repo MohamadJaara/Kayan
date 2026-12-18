@@ -568,15 +568,15 @@ class KayanConfigPluginFunctionalTest {
             "build/generated/kayan-targets/kotlin/jvmMain/sample/config/KayanConfig.kt",
         ).readText()
         assertTrue(expectText.contains("public val FEATURE_SEARCH_ENABLED: Boolean\n"))
-        assertTrue(actualText.contains("import sample.host.hostFlavor"))
+        assertTrue(actualText.contains("import sample.host.hostFlavor as kayanRuntimeFlavor"))
         assertContainsNormalized(
             actualText,
-            "public actual val BRAND_NAME: String = when (hostFlavor) { " +
+            "public actual val BRAND_NAME: String = when (kayanRuntimeFlavor) { " +
                 "\"beta\" -> \"Example Custom Beta\" else -> \"Example\" }",
         )
         assertContainsNormalized(
             actualText,
-            "public actual val FEATURE_SEARCH_ENABLED: Boolean = when (hostFlavor) { " +
+            "public actual val FEATURE_SEARCH_ENABLED: Boolean = when (kayanRuntimeFlavor) { " +
                 "\"dev\" -> true else -> false }",
         )
         assertTrue(actualText.contains("public actual val MAX_WORKSPACE_COUNT: Int = 3"))

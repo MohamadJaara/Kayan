@@ -333,6 +333,39 @@ class KayanConfigGeneratorTest {
     }
 
     @Test
+    fun aliasesRuntimeFlavorSelectorAwayFromGeneratedPropertyNames() {
+        val selectorShadow = stringDefinition(jsonKey = "shadow", propertyName = "kayanRuntimeFlavor")
+        val brandName = stringDefinition(jsonKey = "brand_name", propertyName = "BRAND_NAME")
+
+        val source = KayanConfigGenerator.generate(
+            packageName = "sample.config",
+            className = "KayanConfig",
+            schema = ConfigSchema(listOf(selectorShadow, brandName)),
+            declarationMode = KayanDeclarationMode.ACTUAL,
+            resolvedFlavorConfig = ResolvedFlavorConfig(
+                flavorName = "prod",
+                values = mapOf(brandName to ConfigValue.StringValue("Prod")),
+            ),
+            runtimeFlavor = RuntimeFlavorBranches(
+                selector = "sample.host.kayanRuntimeFlavor",
+                definitions = setOf(brandName),
+                flavors = listOf(
+                    RuntimeFlavorBranch(
+                        resolvedFlavorConfig = ResolvedFlavorConfig(
+                            flavorName = "dev",
+                            values = mapOf(brandName to ConfigValue.StringValue("Dev")),
+                        ),
+                        renderedCustomProperties = emptyMap(),
+                    ),
+                ),
+            ),
+        )
+
+        assertContains(source, "import sample.host.kayanRuntimeFlavor as kayanRuntimeFlavor_")
+        assertContains(source, "BRAND_NAME: String? = when (kayanRuntimeFlavor_) {")
+    }
+
+    @Test
     fun rejectsRuntimeFlavorBranchThatResolvesToNullForNonNullDeclaration() {
         val brandName = stringDefinition(
             jsonKey = "brand_name",

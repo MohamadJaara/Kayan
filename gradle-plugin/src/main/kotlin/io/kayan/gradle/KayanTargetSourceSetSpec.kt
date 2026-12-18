@@ -51,7 +51,7 @@ public abstract class KayanTargetSourceSetSpec {
      * Every flavor's value for [keys] is embedded in the binary, so list only non-sensitive keys.
      */
     public fun runtimeFlavor(selector: String, keys: List<String>) {
-        runtimeFlavor = KayanRuntimeFlavor(selector = selector, keys = keys)
+        runtimeFlavor = KayanRuntimeFlavor(selector = selector, keys = keys.toList())
     }
 }
 
