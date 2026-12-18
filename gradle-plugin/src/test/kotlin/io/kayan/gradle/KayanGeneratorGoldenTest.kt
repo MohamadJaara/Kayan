@@ -190,6 +190,59 @@ class KayanGeneratorGoldenTest {
     }
 
     @Test
+    fun generatedRuntimeFlavorActualMatchesGoldenFile() {
+        val flavor = { name: String, overrides: Map<ConfigDefinition, ConfigValue> ->
+            RuntimeFlavorBranch(
+                resolvedFlavorConfig = resolvedFlavorConfig.copy(
+                    flavorName = name,
+                    values = resolvedFlavorConfig.values + overrides,
+                ),
+                renderedCustomProperties = mapOf(
+                    environment to RenderedCustomProperty(
+                        typeName = bestGuessTypeName("sample.Environment"),
+                        expression = "sample.Environment.${(overrides[environment] as? ConfigValue.StringValue)
+                            ?.value?.uppercase() ?: "PROD"}",
+                    ),
+                ),
+            )
+        }
+
+        val actual = KayanConfigGenerator.generate(
+            packageName = "sample.config",
+            className = "KayanConfig",
+            schema = schema,
+            declarationMode = KayanDeclarationMode.ACTUAL,
+            resolvedFlavorConfig = resolvedFlavorConfig,
+            renderedCustomProperties = mapOf(
+                environment to RenderedCustomProperty(
+                    typeName = bestGuessTypeName("sample.Environment"),
+                    expression = "sample.Environment.PROD",
+                ),
+            ),
+            runtimeFlavor = RuntimeFlavorBranches(
+                selector = "sample.host.hostFlavor",
+                definitions = setOf(searchEnabled, maxWorkspaceCount, supportLinks, supportEmail, environment),
+                flavors = listOf(
+                    flavor(
+                        "beta",
+                        mapOf(supportLinks to ConfigValue.StringListValue(listOf("https://beta.example.com"))),
+                    ),
+                    flavor(
+                        "dev",
+                        mapOf(
+                            searchEnabled to ConfigValue.BooleanValue(true),
+                            supportEmail to ConfigValue.StringValue("dev@example.com"),
+                            environment to ConfigValue.StringValue("dev"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertGoldenFile("/golden/KayanConfigRuntimeFlavor.kt", actual)
+    }
+
+    @Test
     fun generatedJsonSchemaMatchesGoldenFile() {
         val actual = KayanSchemaExportGenerator.generateJsonSchema(schema)
 

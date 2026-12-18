@@ -365,6 +365,38 @@ class KayanExtensionTest {
     }
 
     @Test
+    fun targetsDslStoresRuntimeFlavorOnEveryConfigurableMapping() {
+        val extension = createExtension()
+        val runtimeFlavor = KayanRuntimeFlavor("sample.hostFlavor", listOf("bundle_id"))
+        val configure = Action<KayanTargetSourceSetSpec> { spec ->
+            spec.runtimeFlavor(runtimeFlavor.selector, runtimeFlavor.keys)
+        }
+
+        extension.targets {
+            android(action = configure)
+            ios(action = configure)
+            jvm("desktop", configure)
+            js(action = configure)
+            wasmJs(action = configure)
+            sourceSet("appleMain", "ios-shared", configure)
+        }
+
+        assertEquals(
+            listOf(
+                "androidMain" to "android",
+                "iosMain" to "ios",
+                "jvmMain" to "desktop",
+                "jsMain" to "js",
+                "wasmJsMain" to "wasmJs",
+                "appleMain" to "ios-shared",
+            ).map { (sourceSetName, targetName) ->
+                KayanTargetSourceSetMapping(sourceSetName, targetName, runtimeFlavor)
+            },
+            extension.targetSourceSetMappings(),
+        )
+    }
+
+    @Test
     fun targetsDslStoresAllRemainingConvenienceMappings() {
         val extension = createExtension()
 

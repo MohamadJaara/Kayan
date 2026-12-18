@@ -38,6 +38,7 @@ internal data class GenerationInputs(
     val configFormat: ConfigFormat,
     val validationMode: KayanValidationMode,
     val declarationMode: KayanDeclarationMode,
+    val runtimeFlavor: RuntimeFlavorSelection? = null,
 )
 
 internal data class LoadedCustomAdapter(

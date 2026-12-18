@@ -1,7 +1,6 @@
 package io.kayan.gradle
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.raise.either
@@ -9,10 +8,10 @@ import arrow.core.right
 import com.squareup.kotlinpoet.TypeName
 import io.kayan.ConfigDefinition
 import io.kayan.ConfigFormat
-import io.kayan.ConfigSchema
 import io.kayan.ConfigValue
 import io.kayan.ConfigValueKind
 import io.kayan.KayanValidationMode
+import io.kayan.ResolvedConfigsByFlavor
 import io.kayan.ResolvedFlavorConfig
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
@@ -50,6 +49,14 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
 
     @get:Input
     public abstract val generatedTargetNames: ListProperty<String>
+
+    @get:Optional
+    @get:Input
+    public abstract val runtimeFlavorSelector: Property<String>
+
+    @get:Optional
+    @get:Input
+    public abstract val runtimeFlavorKeys: ListProperty<String>
 
     @get:Input
     public abstract val className: Property<String>
@@ -122,12 +129,13 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
     private fun generateEither(): Either<KayanGradleError, Unit> = either {
         val inputs = loadGenerationInputsEither().bind()
         val declarationNullability = resolveDeclarationNullabilityEither(inputs).bind()
-        val resolvedFlavor = resolveFlavorForEither(inputs).bind()
-        writeGeneratedSourceEither(inputs, resolvedFlavor, declarationNullability).bind()
+        val resolvedFlavors = resolveFlavorsForEither(inputs).bind()
+        val resolvedFlavor = resolvedFlavors?.let { requireResolvedFlavorEither(it, inputs.flavor).bind() }
+        writeGeneratedSourceEither(inputs, resolvedFlavors, resolvedFlavor, declarationNullability).bind()
     }
 
     private fun renderCustomPropertiesEither(
-        schema: ConfigSchema,
+        definitions: Collection<ConfigDefinition>,
         resolvedFlavor: ResolvedFlavorConfig?,
     ): Either<GenerationError, Map<ConfigDefinition, RenderedCustomProperty>> = either {
         val buildscriptClasspathLoader = createBuildscriptClasspathLoader(
@@ -135,18 +143,18 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             parentClassLoader = javaClass.classLoader,
         )
         buildscriptClasspathLoader?.use { classLoader ->
-            renderCustomPropertiesWithLoaderEither(schema, resolvedFlavor, classLoader).bind()
-        } ?: renderCustomPropertiesWithLoaderEither(schema, resolvedFlavor, null).bind()
+            renderCustomPropertiesWithLoaderEither(definitions, resolvedFlavor, classLoader).bind()
+        } ?: renderCustomPropertiesWithLoaderEither(definitions, resolvedFlavor, null).bind()
     }
 
     private fun renderCustomPropertiesWithLoaderEither(
-        schema: ConfigSchema,
+        definitions: Collection<ConfigDefinition>,
         resolvedFlavor: ResolvedFlavorConfig?,
         buildscriptClasspathLoader: URLClassLoader?,
     ): Either<GenerationError, Map<ConfigDefinition, RenderedCustomProperty>> = either {
         val adapterCache = mutableMapOf<String, LoadedCustomAdapter>()
         buildMap {
-            for (definition in schema.entries) {
+            for (definition in definitions) {
                 val adapterClassName = definition.adapterClassName ?: continue
                 val adapter = adapterCache[adapterClassName]
                     ?: loadAdapterEither(adapterClassName, buildscriptClasspathLoader).bind().also {
@@ -257,14 +265,16 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
 
     private fun loadGenerationInputsEither(): Either<KayanGradleError, GenerationInputs> = either {
         val mode = declarationMode.orNull ?: KayanDeclarationMode.OBJECT
+        val targetName = loadTargetNameEither(target.orNull, mode).bind()
+        val schema = requireSchemaEither(schemaEntries.orNull.orEmpty()).bind()
         GenerationInputs(
             packageName = requirePackageNameEither(packageName.orNull).bind(),
             flavor = requireConfiguredEither(flavor.orNull, "flavor").bind(),
-            targetName = loadTargetNameEither(target.orNull, mode).bind(),
+            targetName = targetName,
             generatedTargetNames = generatedTargetNames.orNull.orEmpty().map(String::trim).filter(String::isNotEmpty)
                 .distinct(),
             className = requireClassNameEither(className.orNull).bind(),
-            schema = requireSchemaEither(schemaEntries.orNull.orEmpty()).bind(),
+            schema = schema,
             baseFile = requireExistingFileEither(baseConfigFile.asFile.get(), "base").bind(),
             customFile = customConfigFile.asFile.orNull?.let { file ->
                 requireExistingFileEither(file, "custom").bind()
@@ -272,18 +282,46 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             configFormat = configFormat.orNull ?: ConfigFormat.AUTO,
             validationMode = validationMode.orNull ?: KayanValidationMode.SUBSET,
             declarationMode = mode,
+            runtimeFlavor = configuredRuntimeFlavor()?.let { runtimeFlavor ->
+                runtimeFlavorSelectionEither(runtimeFlavor, schema, targetName).bind()
+            },
         )
+    }
+
+    private fun configuredRuntimeFlavor(): KayanRuntimeFlavor? {
+        val keys = runtimeFlavorKeys.orNull.orEmpty()
+        val selector = runtimeFlavorSelector.orNull
+        return if (selector == null && keys.isEmpty()) null else KayanRuntimeFlavor(selector.orEmpty(), keys)
     }
 
     private fun writeGeneratedSourceEither(
         inputs: GenerationInputs,
+        resolvedFlavors: ResolvedConfigsByFlavor?,
         resolvedFlavor: ResolvedFlavorConfig?,
         declarationNullability: Map<ConfigDefinition, Boolean>,
     ): Either<GenerationError, Unit> = either {
         val renderedCustomProperties = renderCustomPropertiesEither(
-            schema = inputs.schema,
+            definitions = inputs.schema.entries,
             resolvedFlavor = resolvedFlavor,
         ).bind()
+        val runtimeFlavorBranches = inputs.runtimeFlavor?.let { selection ->
+            RuntimeFlavorBranches(
+                selector = selection.selector,
+                definitions = selection.definitions,
+                flavors = requireNotNull(resolvedFlavors).flavors.values
+                    .filter { flavorConfig -> flavorConfig.flavorName != inputs.flavor }
+                    .sortedBy(ResolvedFlavorConfig::flavorName)
+                    .map { flavorConfig ->
+                        RuntimeFlavorBranch(
+                            resolvedFlavorConfig = flavorConfig,
+                            renderedCustomProperties = renderCustomPropertiesEither(
+                                definitions = selection.definitions,
+                                resolvedFlavor = flavorConfig,
+                            ).bind(),
+                        )
+                    },
+            )
+        }
         val source = KayanConfigGenerator.generateEither(
             packageName = inputs.packageName,
             className = inputs.className,
@@ -292,6 +330,7 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             resolvedFlavorConfig = resolvedFlavor,
             renderedCustomProperties = renderedCustomProperties,
             declarationNullability = declarationNullability,
+            runtimeFlavor = runtimeFlavorBranches,
         ).bind()
 
         val outputRoot = outputDir.get().asFile
@@ -355,22 +394,19 @@ private fun GenerateKayanConfigTask.resolveDeclarationNullabilityEither(
     }
 }
 
-private fun GenerateKayanConfigTask.resolveFlavorForEither(
-    inputs: GenerationInputs,
-): Either<KayanGradleError, ResolvedFlavorConfig?> = if (!inputs.declarationMode.requiresResolvedFlavor()) {
-    null.right()
-} else {
-    resolveConfigEither(
-        schema = inputs.schema,
-        baseFile = inputs.baseFile,
-        customFile = inputs.customFile,
-        configFormat = inputs.configFormat,
-        validationMode = inputs.validationMode,
-        targetName = inputs.targetName,
-    ).flatMap { resolved ->
-        requireResolvedFlavorEither(resolved, inputs.flavor)
+private fun resolveFlavorsForEither(inputs: GenerationInputs): Either<KayanGradleError, ResolvedConfigsByFlavor?> =
+    if (!inputs.declarationMode.requiresResolvedFlavor()) {
+        null.right()
+    } else {
+        resolveConfigEither(
+            schema = inputs.schema,
+            baseFile = inputs.baseFile,
+            customFile = inputs.customFile,
+            configFormat = inputs.configFormat,
+            validationMode = inputs.validationMode,
+            targetName = inputs.targetName,
+        )
     }
-}
 
 private fun createBuildscriptClasspathLoader(
     buildscriptClasspath: ConfigurableFileCollection,

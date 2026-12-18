@@ -507,6 +507,83 @@ class KayanConfigPluginFunctionalTest {
     }
 
     @Test
+    fun generatesRuntimeFlavorSelectionForListedTargetKeys() {
+        val projectDir = createProject(
+            buildScript = buildScript(
+                kayanBlock = """
+                    packageName.set("sample.config")
+                    flavor.set("prod")
+                    customConfigFile.set(layout.projectDirectory.file("custom-overrides.json"))
+                    targets {
+                        jvm {
+                            runtimeFlavor(
+                                selector = "sample.host.hostFlavor",
+                                keys = listOf("feature_search_enabled", "brand_name", "max_workspace_count"),
+                            )
+                        }
+                    }
+                """.trimIndent(),
+            ),
+            baseJson = """
+                {
+                  "brand_name": "Example",
+                  "feature_search_enabled": false,
+                  "max_workspace_count": 3,
+                  "flavors": {
+                    "prod": { "bundle_id": "com.example.prod" },
+                    "dev": {
+                      "bundle_id": "com.example.dev",
+                      "targets": { "jvm": { "feature_search_enabled": true } }
+                    },
+                    "beta": { "bundle_id": "com.example.beta", "brand_name": "Example Beta" }
+                  }
+                }
+            """.trimIndent(),
+            customJson = """
+                {
+                  "flavors": {
+                    "beta": { "brand_name": "Example Custom Beta" }
+                  }
+                }
+            """.trimIndent(),
+            commonSource = """
+                package sample
+
+                import sample.config.KayanConfig
+
+                val searchEnabled: Boolean = KayanConfig.FEATURE_SEARCH_ENABLED
+                val brandName: String = KayanConfig.BRAND_NAME
+            """.trimIndent(),
+        )
+        File(projectDir, "src/jvmMain/kotlin/sample/host/HostFlavor.kt").apply {
+            parentFile.mkdirs()
+            writeText("package sample.host\n\nval hostFlavor: String? = System.getProperty(\"flavor\")\n")
+        }
+
+        gradleRunner(projectDir, "compileKotlinJvm").build()
+
+        val expectText = File(projectDir, "build/generated/kayan/kotlin/sample/config/KayanConfig.kt").readText()
+        val actualText = File(
+            projectDir,
+            "build/generated/kayan-targets/kotlin/jvmMain/sample/config/KayanConfig.kt",
+        ).readText()
+        assertTrue(expectText.contains("public val FEATURE_SEARCH_ENABLED: Boolean\n"))
+        assertTrue(actualText.contains("import sample.host.hostFlavor as kayanRuntimeFlavor"))
+        assertContainsNormalized(
+            actualText,
+            "public actual val BRAND_NAME: String = when (kayanRuntimeFlavor) { " +
+                "\"beta\" -> \"Example Custom Beta\" else -> \"Example\" }",
+        )
+        assertContainsNormalized(
+            actualText,
+            "public actual val FEATURE_SEARCH_ENABLED: Boolean = when (kayanRuntimeFlavor) { " +
+                "\"dev\" -> true else -> false }",
+        )
+        assertTrue(actualText.contains("public actual val MAX_WORKSPACE_COUNT: Int = 3"))
+        assertTrue(actualText.contains("public actual val BUNDLE_ID: String = \"com.example.prod\""))
+    }
+
+    @Test
     fun cleansOutputDirectoryBeforeWritingGeneratedSource() {
         val projectDir = createProject(
             buildScript = buildScript(

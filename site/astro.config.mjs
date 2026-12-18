@@ -41,6 +41,7 @@ export default defineConfig({
 						{ label: 'Config file shape', slug: 'docs/json-shape' },
 						{ label: 'Gradle usage', slug: 'docs/gradle-usage' },
 						{ label: 'Target-specific generation', slug: 'docs/target-specific-generation' },
+						{ label: 'Runtime flavor selection', slug: 'docs/runtime-flavors' },
 						{ label: 'Build-time config access', slug: 'docs/build-time-config' },
 						{ label: 'Schema types', slug: 'docs/schema-types' },
 						{ label: 'Custom adapters', slug: 'docs/custom-adapters' },

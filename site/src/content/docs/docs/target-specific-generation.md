@@ -91,6 +91,12 @@ entry writes into `appleMain` and resolves values from `targets.ios-shared`.
 Kayan validates the configured source sets before generation. If a source-set
 name does not exist in the Kotlin project, the build fails with a Gradle error.
 
+## Runtime flavor selection
+
+When one target binary ships for several app flavors, selected keys can pick
+their flavor value at runtime instead of at build time. See
+[Runtime flavor selection](../runtime-flavors/).
+
 ## Target-aware build values
 
 `buildValue()` can resolve target overlays too. Pass the target name when Gradle
