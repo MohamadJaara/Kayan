@@ -83,6 +83,7 @@ internal object KayanConfigGenerator {
         val selector = runtimeFlavor?.let {
             MemberName(it.selector.substringBeforeLast('.'), it.selector.substringAfterLast('.'))
         }
+        val alias = selectorAlias(schema, className)
         var selectorUsed = false
 
         schema.entries
@@ -101,7 +102,7 @@ internal object KayanConfigGenerator {
                                 definition = definition,
                                 property = property,
                                 runtimeFlavor = runtimeFlavor,
-                                selector = selector,
+                                selectorAlias = alias,
                                 declarationNullable = declarationNullability[definition],
                             ).bind().also { selectorUsed = selectorUsed || it !== property }
                         } else {
@@ -117,7 +118,7 @@ internal object KayanConfigGenerator {
             .apply {
                 if (selector != null && selectorUsed) {
                     // Aliased so a generated property with the selector's simple name cannot shadow it.
-                    addAliasedImport(selector, selectorAlias(schema, className))
+                    addAliasedImport(selector, alias)
                 }
             }
             .addType(objectSpec.build())
@@ -163,7 +164,7 @@ internal object KayanConfigGenerator {
         definition: ConfigDefinition,
         property: PropertySpec,
         runtimeFlavor: RuntimeFlavorBranches,
-        selector: MemberName,
+        selectorAlias: String,
         declarationNullable: Boolean?,
     ): Either<GenerationError, PropertySpec> = either {
         val fallback = requireNotNull(property.initializer)
@@ -186,7 +187,8 @@ internal object KayanConfigGenerator {
         }
 
         val initializer = CodeBlock.builder()
-            .add("when·(%M)·{\n", selector)
+            // Always the alias: KotlinPoet writes a same-package %M by simple name, which the alias import hides.
+            .add("when·(%N)·{\n", selectorAlias)
             .indent()
             .apply {
                 branches.forEach { (flavorName, branchInitializer) ->
