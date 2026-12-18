@@ -30,6 +30,7 @@ internal class GenerationTaskRegistrar(
                     "and target '${generation.targetName}'.",
                 outputDirectory = "generated/kayan-targets/kotlin/${generation.sourceSetName}",
                 targetName = generation.targetName,
+                runtimeFlavor = generation.runtimeFlavor,
                 kotlinPluginApplied = true,
                 declarationMode = KayanDeclarationMode.ACTUAL,
             ),
@@ -79,6 +80,10 @@ internal class GenerationTaskRegistrar(
                 task.flavor.set(spec.flavorName)
             }
             spec.targetName?.let(task.target::set)
+            spec.runtimeFlavor?.let { runtimeFlavor ->
+                task.runtimeFlavorSelector.set(runtimeFlavor.selector)
+                task.runtimeFlavorKeys.set(runtimeFlavor.keys)
+            }
             if (spec.useConventions) {
                 task.kotlinPluginApplied.convention(spec.kotlinPluginApplied)
                 task.declarationMode.convention(spec.declarationMode)
@@ -118,6 +123,7 @@ private data class GenerationSpec(
     val outputDirectory: String,
     val flavorName: String? = null,
     val targetName: String? = null,
+    val runtimeFlavor: KayanRuntimeFlavor? = null,
     val kotlinPluginApplied: Boolean,
     val declarationMode: KayanDeclarationMode,
     val useConventions: Boolean = false,

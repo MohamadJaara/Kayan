@@ -192,12 +192,7 @@ public abstract class KayanExtension {
 
     @OptIn(ExperimentalKayanGenerationApi::class)
     internal fun targetSourceSetMappings(): List<KayanTargetSourceSetMapping> =
-        targetSourceSetContainer.entries.map { entry ->
-            KayanTargetSourceSetMapping(
-                sourceSetName = entry.sourceSetName.orNull.orEmpty(),
-                targetName = entry.targetName.orNull.orEmpty(),
-            )
-        }
+        targetSourceSetContainer.entries.map(KayanTargetSourceSetSpec::toMapping)
 
     @OptIn(ExperimentalKayanGenerationApi::class)
     internal fun whenTargetSourceSetMappingAdded(action: (KayanTargetSourceSetMapping) -> Unit) {

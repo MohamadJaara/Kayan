@@ -7,6 +7,8 @@ import io.kayan.ConfigValue
 import io.kayan.ConfigValueKind
 import io.kayan.ExperimentalKayanApi
 import io.kayan.ResolvedFlavorConfig
+import io.kayan.assertMessageContains
+import org.gradle.api.GradleException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -328,6 +330,40 @@ class KayanConfigGeneratorTest {
             "public actual val BRAND_NAME: String = \"Prod JVM\"",
             propertyLine(actualSource, "BRAND_NAME"),
         )
+    }
+
+    @Test
+    fun rejectsRuntimeFlavorBranchThatResolvesToNullForNonNullDeclaration() {
+        val brandName = stringDefinition(
+            jsonKey = "brand_name",
+            propertyName = "BRAND_NAME",
+        )
+
+        val error = assertFailsWith<GradleException> {
+            KayanConfigGenerator.generate(
+                packageName = "sample.config",
+                className = "KayanConfig",
+                schema = ConfigSchema(listOf(brandName)),
+                declarationMode = KayanDeclarationMode.ACTUAL,
+                resolvedFlavorConfig = ResolvedFlavorConfig(
+                    flavorName = "prod",
+                    values = mapOf(brandName to ConfigValue.StringValue("Prod")),
+                ),
+                declarationNullability = mapOf(brandName to false),
+                runtimeFlavor = RuntimeFlavorBranches(
+                    selector = "sample.hostFlavor",
+                    definitions = setOf(brandName),
+                    flavors = listOf(
+                        RuntimeFlavorBranch(
+                            resolvedFlavorConfig = ResolvedFlavorConfig(flavorName = "dev", values = emptyMap()),
+                            renderedCustomProperties = emptyMap(),
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        assertMessageContains(error, "Key 'brand_name'", "runtime flavor 'dev'", "non-null")
     }
 
     @Test

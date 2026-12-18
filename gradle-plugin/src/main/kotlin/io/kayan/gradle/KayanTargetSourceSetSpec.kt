@@ -12,6 +12,23 @@ public data class KayanTargetSourceSetMapping(
     public val sourceSetName: String,
     /** Kayan target name used to resolve target overlays for [sourceSetName]. */
     public val targetName: String,
+    /** Optional runtime flavor selection for listed keys of this mapping. */
+    public val runtimeFlavor: KayanRuntimeFlavor? = null,
+)
+
+/**
+ * Runtime flavor selection for one target mapping.
+ *
+ * Each listed key is generated as a `when` over [selector] with one branch per
+ * flavor whose value differs from the build flavor, falling back to the build
+ * flavor's value.
+ */
+@ExperimentalKayanGenerationApi
+public data class KayanRuntimeFlavor(
+    /** Fully qualified name of a `String` or `String?` value visible in the mapped source set. */
+    public val selector: String,
+    /** Schema JSON keys whose generated `actual` values are selected at runtime. */
+    public val keys: List<String>,
 )
 
 /** Mutable entry used inside `kayan { targetSourceSets { ... } }`. */
@@ -22,6 +39,20 @@ public abstract class KayanTargetSourceSetSpec {
 
     /** Kayan target name that should resolve target overlays for this source set. */
     public abstract val targetName: Property<String>
+
+    internal var runtimeFlavor: KayanRuntimeFlavor? = null
+        private set
+
+    /**
+     * Selects the values of [keys] at runtime from the flavor name returned by [selector].
+     *
+     * [selector] is the fully qualified name of a `String` or `String?` value visible in
+     * this source set. Unknown or missing flavors fall back to the configured build flavor.
+     * Every flavor's value for [keys] is embedded in the binary, so list only non-sensitive keys.
+     */
+    public fun runtimeFlavor(selector: String, keys: List<String>) {
+        runtimeFlavor = KayanRuntimeFlavor(selector = selector, keys = keys)
+    }
 }
 
 /**
@@ -32,6 +63,7 @@ public abstract class KayanTargetSourceSetSpec {
  * `expect object`.
  */
 @ExperimentalKayanGenerationApi
+@Suppress("TooManyFunctions")
 public abstract class KayanTargetSourceSetContainer {
     internal val entries: MutableList<KayanTargetSourceSetSpec> = mutableListOf()
     private val entryListeners: MutableList<(KayanTargetSourceSetMapping) -> Unit> = mutableListOf()
@@ -46,6 +78,15 @@ public abstract class KayanTargetSourceSetContainer {
             this.targetName.set(targetName)
         }
         addEntry(entry)
+    }
+
+    /** Adds a mapping from [sourceSetName] to [targetName] and configures it with a Gradle [Action]. */
+    public fun sourceSet(sourceSetName: String, targetName: String, action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet { entry ->
+            entry.sourceSetName.set(sourceSetName)
+            entry.targetName.set(targetName)
+            action.execute(entry)
+        }
     }
 
     /** Configures one target mapping entry with a Gradle [Action]. */
@@ -84,9 +125,19 @@ public abstract class KayanTargetSourceSetContainer {
         sourceSet(sourceSetName = "androidMain", targetName = targetName)
     }
 
+    /** Maps the conventional Android source set to [targetName] and configures it with a Gradle [Action]. */
+    public fun android(targetName: String = "android", action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet(sourceSetName = "androidMain", targetName = targetName, action = action)
+    }
+
     /** Maps the conventional iOS source set to [targetName]. */
     public fun ios(targetName: String = "ios") {
         sourceSet(sourceSetName = "iosMain", targetName = targetName)
+    }
+
+    /** Maps the conventional iOS source set to [targetName] and configures it with a Gradle [Action]. */
+    public fun ios(targetName: String = "ios", action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet(sourceSetName = "iosMain", targetName = targetName, action = action)
     }
 
     /** Maps the conventional JVM source set to [targetName]. */
@@ -94,14 +145,29 @@ public abstract class KayanTargetSourceSetContainer {
         sourceSet(sourceSetName = "jvmMain", targetName = targetName)
     }
 
+    /** Maps the conventional JVM source set to [targetName] and configures it with a Gradle [Action]. */
+    public fun jvm(targetName: String = "jvm", action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet(sourceSetName = "jvmMain", targetName = targetName, action = action)
+    }
+
     /** Maps the conventional JS source set to [targetName]. */
     public fun js(targetName: String = "js") {
         sourceSet(sourceSetName = "jsMain", targetName = targetName)
     }
 
+    /** Maps the conventional JS source set to [targetName] and configures it with a Gradle [Action]. */
+    public fun js(targetName: String = "js", action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet(sourceSetName = "jsMain", targetName = targetName, action = action)
+    }
+
     /** Maps the conventional Wasm JS source set to [targetName]. */
     public fun wasmJs(targetName: String = "wasmJs") {
         sourceSet(sourceSetName = "wasmJsMain", targetName = targetName)
+    }
+
+    /** Maps the conventional Wasm JS source set to [targetName] and configures it with a Gradle [Action]. */
+    public fun wasmJs(targetName: String = "wasmJs", action: Action<in KayanTargetSourceSetSpec>) {
+        sourceSet(sourceSetName = "wasmJsMain", targetName = targetName, action = action)
     }
 
     private fun requireValidEntry(entry: KayanTargetSourceSetSpec): KayanTargetSourceSetSpec {
@@ -157,7 +223,8 @@ public abstract class KayanTargetSourceSetContainer {
 }
 
 @OptIn(ExperimentalKayanGenerationApi::class)
-private fun KayanTargetSourceSetSpec.toMapping(): KayanTargetSourceSetMapping = KayanTargetSourceSetMapping(
-    sourceSetName = requireNotNull(sourceSetName.orNull).trim(),
-    targetName = requireNotNull(targetName.orNull).trim(),
+internal fun KayanTargetSourceSetSpec.toMapping(): KayanTargetSourceSetMapping = KayanTargetSourceSetMapping(
+    sourceSetName = sourceSetName.orNull.orEmpty().trim(),
+    targetName = targetName.orNull.orEmpty().trim(),
+    runtimeFlavor = runtimeFlavor,
 )

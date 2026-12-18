@@ -166,6 +166,48 @@ internal sealed interface PluginConfigurationError : KayanGradleError {
                 "'$firstTargetName' and '$duplicateTargetName'. A source set can only resolve one target."
     }
 
+    data class InvalidRuntimeFlavorSelector(val targetName: String, val selector: String) :
+        PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' has invalid selector " +
+            "'$selector'. Use the fully qualified name of a String value, such as 'com.example.hostFlavor'."
+    }
+
+    data class UnknownRuntimeFlavorKey(
+        val targetName: String,
+        val selector: String,
+        val jsonKey: String,
+        val suggestions: List<String>,
+    ) : PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String {
+            val suggestionMessage = suggestions
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(prefix = " Did you mean ", postfix = "?") { "'$it'" }
+                .orEmpty()
+
+            return "Kayan runtime flavor for target '$targetName' (selector '$selector') lists key '$jsonKey', " +
+                "which is not declared in the schema.$suggestionMessage"
+        }
+    }
+
+    data class DuplicateRuntimeFlavorKey(val targetName: String, val selector: String, val jsonKey: String) :
+        PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
+            "lists key '$jsonKey' more than once."
+    }
+
+    data class RuntimeFlavorRequiresTargetSourceGeneration(val selector: String) : PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor (selector '$selector') is only supported for " +
+            "target source-set generation. Configure it on a mapping inside `targets { ... }`."
+    }
+
     data class MissingKotlinSourceSet(val sourceSetName: String, val availableSourceSets: List<String>) :
         PluginConfigurationError {
         override val cause: Throwable? = null
@@ -246,11 +288,13 @@ internal sealed interface GenerationError : KayanGradleError {
                 ". Provide a value for every generated target or mark the schema entry nullable."
     }
 
-    data class NonNullableDeclarationResolvedToNull(val definition: ConfigDefinition) : GenerationError {
+    data class NonNullableDeclarationResolvedToNull(val definition: ConfigDefinition, val flavorName: String? = null) :
+        GenerationError {
         override val cause: Throwable? = null
 
-        override fun message(): String = "Key '${definition.jsonKey}' resolved to null for target generation " +
-            "but the generated declaration contract is non-null."
+        override fun message(): String = "Key '${definition.jsonKey}' resolved to null for target generation" +
+            flavorName?.let { " in runtime flavor '$it'" }.orEmpty() +
+            " but the generated declaration contract is non-null."
     }
 
     data class AdapterStepFailure(

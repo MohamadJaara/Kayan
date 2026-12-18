@@ -6,13 +6,24 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.right
+import io.kayan.ConfigDefinition
+import io.kayan.ConfigSchema
+import io.kayan.closeKeyMatches
+import io.kayan.isKotlinQualifiedName
 
-internal data class TargetSourceGeneration(val sourceSetName: String, val targetName: String, val taskName: String)
+internal data class TargetSourceGeneration(
+    val sourceSetName: String,
+    val targetName: String,
+    val taskName: String,
+    val runtimeFlavor: KayanRuntimeFlavor? = null,
+)
+
+internal data class RuntimeFlavorSelection(val selector: String, val definitions: Set<ConfigDefinition>)
 
 internal fun targetSourceGenerationsEither(
     configuredMappings: List<KayanTargetSourceSetMapping>,
 ): Either<PluginConfigurationError, List<TargetSourceGeneration>> = either {
-    val entriesBySourceSet = linkedMapOf<String, String>()
+    val entriesBySourceSet = linkedMapOf<String, KayanTargetSourceSetMapping>()
 
     configuredMappings.forEachIndexed { index, mapping ->
         val configuredSourceSetName = mapping.sourceSetName
@@ -39,7 +50,7 @@ internal fun targetSourceGenerationsEither(
             )
         }
 
-        val previousTarget = entriesBySourceSet[sourceSetName]
+        val previousTarget = entriesBySourceSet[sourceSetName]?.targetName
         if (previousTarget != null && previousTarget != targetName) {
             raise(
                 PluginConfigurationError.DuplicateTargetSourceSet(
@@ -50,26 +61,53 @@ internal fun targetSourceGenerationsEither(
             )
         }
 
-        entriesBySourceSet[sourceSetName] = targetName
+        entriesBySourceSet[sourceSetName] = mapping.copy(sourceSetName = sourceSetName, targetName = targetName)
     }
 
-    entriesBySourceSet.map { (sourceSetName, targetName) ->
-        targetSourceGeneration(sourceSetName, targetName)
-    }
+    entriesBySourceSet.values.map(::targetSourceGeneration)
 }
 
-internal fun targetSourceGeneration(mapping: KayanTargetSourceSetMapping): TargetSourceGeneration =
-    targetSourceGeneration(
-        sourceSetName = mapping.sourceSetName.trim(),
-        targetName = mapping.targetName.trim(),
-    )
-
-private fun targetSourceGeneration(sourceSetName: String, targetName: String): TargetSourceGeneration =
-    TargetSourceGeneration(
+internal fun targetSourceGeneration(mapping: KayanTargetSourceSetMapping): TargetSourceGeneration {
+    val sourceSetName = mapping.sourceSetName.trim()
+    return TargetSourceGeneration(
         sourceSetName = sourceSetName,
-        targetName = targetName,
+        targetName = mapping.targetName.trim(),
         taskName = "generateKayan${sourceSetName.asTaskNameSegment()}Config",
+        runtimeFlavor = mapping.runtimeFlavor,
     )
+}
+
+internal fun runtimeFlavorSelectionEither(
+    runtimeFlavor: KayanRuntimeFlavor,
+    schema: ConfigSchema,
+    targetName: String?,
+): Either<PluginConfigurationError, RuntimeFlavorSelection> = either {
+    val selector = runtimeFlavor.selector.trim()
+    if (targetName == null) {
+        raise(PluginConfigurationError.RuntimeFlavorRequiresTargetSourceGeneration(selector))
+    }
+    if ('.' !in selector || !isKotlinQualifiedName(selector)) {
+        raise(PluginConfigurationError.InvalidRuntimeFlavorSelector(targetName, runtimeFlavor.selector))
+    }
+
+    val definitionsByKey = schema.entries.associateBy(ConfigDefinition::jsonKey)
+    val definitions = linkedSetOf<ConfigDefinition>()
+    runtimeFlavor.keys.map(String::trim).forEach { jsonKey ->
+        val definition = definitionsByKey[jsonKey] ?: raise(
+            PluginConfigurationError.UnknownRuntimeFlavorKey(
+                targetName = targetName,
+                selector = selector,
+                jsonKey = jsonKey,
+                suggestions = closeKeyMatches(jsonKey, definitionsByKey.keys.toList()),
+            ),
+        )
+        if (!definitions.add(definition)) {
+            raise(PluginConfigurationError.DuplicateRuntimeFlavorKey(targetName, selector, jsonKey))
+        }
+    }
+
+    RuntimeFlavorSelection(selector = selector, definitions = definitions)
+}
 
 internal fun validateConfiguredSourceSetsEither(
     availableSourceSets: Set<String>,
