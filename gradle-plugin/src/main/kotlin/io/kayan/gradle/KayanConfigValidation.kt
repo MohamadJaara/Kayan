@@ -58,7 +58,7 @@ internal fun validateConfigEither(
                 runtimeFlavor = runtimeTarget.toRuntimeFlavor(),
                 schema = schema,
                 targetName = runtimeTarget.targetName,
-                buildFlavor = buildFlavor,
+                buildFlavor = buildFlavor?.trim(),
             ).bind()
             runtimeFlavorConfigsEither(selection, resolved, schema, runtimeTarget.targetName).bind()
         }

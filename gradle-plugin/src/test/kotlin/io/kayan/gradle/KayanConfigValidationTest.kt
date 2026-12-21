@@ -210,7 +210,12 @@ class KayanConfigValidationTest {
         """.trimIndent()
         val check = { buildTimeKeys: List<String>, flavors: List<String> ->
             val runtimeTarget = RuntimeFlavorTarget("ios", "a.flavor", emptyList(), buildTimeKeys, flavors)
-            validate(base, targets = listOf("ios"), runtimeFlavorTargets = listOf(runtimeTarget))
+            validate(
+                base = base,
+                targets = listOf("ios"),
+                runtimeFlavorTargets = listOf(runtimeTarget),
+                buildFlavor = " prod ",
+            )
         }
 
         val error = failure(check(emptyList(), emptyList()))
@@ -236,6 +241,7 @@ class KayanConfigValidationTest {
         fileExtension: String = "json",
         preventOverride: Boolean = false,
         runtimeFlavorTargets: List<RuntimeFlavorTarget> = emptyList(),
+        buildFlavor: String = "prod",
     ): Either<KayanGradleError, String> {
         val directory = createTempDirectory(prefix = "kayan-validation-test").toFile()
         val baseFile = File(directory, "base.$fileExtension").apply { writeText(base) }
@@ -252,6 +258,15 @@ class KayanConfigValidationTest {
                 ).serialize(),
             ),
         )
-        return validateConfigEither(schema, baseFile, customFile, format, mode, targets, runtimeFlavorTargets, "prod")
+        return validateConfigEither(
+            schema = schema,
+            baseFile = baseFile,
+            customFile = customFile,
+            configFormat = format,
+            validationMode = mode,
+            configuredTargetNames = targets,
+            runtimeFlavorTargets = runtimeFlavorTargets,
+            buildFlavor = buildFlavor,
+        )
     }
 }
