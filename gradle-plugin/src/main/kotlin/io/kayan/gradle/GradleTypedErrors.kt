@@ -179,6 +179,7 @@ internal sealed interface PluginConfigurationError : KayanGradleError {
         val selector: String,
         val jsonKey: String,
         val suggestions: List<String>,
+        val option: String = "keys",
     ) : PluginConfigurationError {
         override val cause: Throwable? = null
 
@@ -188,17 +189,73 @@ internal sealed interface PluginConfigurationError : KayanGradleError {
                 ?.joinToString(prefix = " Did you mean ", postfix = "?") { "'$it'" }
                 .orEmpty()
 
-            return "Kayan runtime flavor for target '$targetName' (selector '$selector') lists key '$jsonKey', " +
-                "which is not declared in the schema.$suggestionMessage"
+            return "Kayan runtime flavor for target '$targetName' (selector '$selector') lists key '$jsonKey' " +
+                "in $option, which is not declared in the schema.$suggestionMessage"
         }
     }
 
-    data class DuplicateRuntimeFlavorKey(val targetName: String, val selector: String, val jsonKey: String) :
+    data class DuplicateRuntimeFlavorEntry(
+        val targetName: String,
+        val selector: String,
+        val option: String,
+        val entry: String,
+    ) : PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
+            "lists '$entry' more than once in $option."
+    }
+
+    data class BlankRuntimeFlavorEntry(val targetName: String, val selector: String, val option: String) :
         PluginConfigurationError {
         override val cause: Throwable? = null
 
         override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
-            "lists key '$jsonKey' more than once."
+            "lists a blank entry in $option."
+    }
+
+    data class RuntimeFlavorKeyInBothLists(val targetName: String, val selector: String, val jsonKey: String) :
+        PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
+            "lists key '$jsonKey' in both keys and buildTimeKeys. A key is either selected at runtime or kept " +
+            "at build time."
+    }
+
+    data class UnknownRuntimeFlavorFlavor(
+        val targetName: String,
+        val selector: String,
+        val flavorName: String,
+        val configuredFlavors: List<String>,
+    ) : PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
+            "lists flavor '$flavorName' in flavors, which is not configured. Configured flavors: " +
+            configuredFlavors.joinToString { "'$it'" } + "."
+    }
+
+    data class RuntimeFlavorExcludesBuildFlavor(val targetName: String, val selector: String, val flavorName: String) :
+        PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan runtime flavor for target '$targetName' (selector '$selector') " +
+            "does not list the build flavor '$flavorName' in flavors. Its values are the runtime fallback, so it " +
+            "must ship on this target."
+    }
+
+    data class UnclassifiedRuntimeFlavorKey(
+        val targetName: String,
+        val jsonKey: String,
+        val renderedValuesByFlavor: List<Pair<String, String>>,
+    ) : PluginConfigurationError {
+        override val cause: Throwable? = null
+
+        override fun message(): String = "Kayan key '$jsonKey' differs across flavors for target '$targetName' " +
+            renderedValuesByFlavor.joinToString(prefix = "(", postfix = ")") { (flavor, value) -> "$flavor=$value" } +
+            " but is not listed in runtimeFlavor keys or buildTimeKeys. List it in keys to select it at runtime " +
+            "or in buildTimeKeys to keep the build flavor's value."
     }
 
     data class RuntimeFlavorRequiresTargetSourceGeneration(val selector: String) : PluginConfigurationError {

@@ -41,13 +41,20 @@ class GenerationTaskRegistrarTest {
                 sourceSetName = "iosMain",
                 targetName = "ios",
                 taskName = "generateKayanIosMainConfig",
-                runtimeFlavor = KayanRuntimeFlavor("sample.hostFlavor", listOf("bundle_id")),
+                runtimeFlavor = KayanRuntimeFlavor(
+                    selector = "sample.hostFlavor",
+                    keys = listOf("bundle_id"),
+                    buildTimeKeys = listOf("api"),
+                    flavors = listOf("prod"),
+                ),
             ),
         ).get()
 
         assertEquals("ios", task.target.get())
         assertEquals("sample.hostFlavor", task.runtimeFlavorSelector.get())
         assertEquals(listOf("bundle_id"), task.runtimeFlavorKeys.get())
+        assertEquals(listOf("api"), task.runtimeFlavorBuildTimeKeys.get())
+        assertEquals(listOf("prod"), task.runtimeFlavorFlavors.get())
         assertEquals(true, task.kotlinPluginApplied.get())
         assertEquals(KayanDeclarationMode.ACTUAL, task.declarationMode.get())
         assertTrue(task.outputDir.get().asFile.path.endsWith("generated/kayan-targets/kotlin/iosMain"))

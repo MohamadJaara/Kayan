@@ -171,7 +171,10 @@ Residual risk:
   every flavor's value in that target's binary, not only the build flavor's.
   List only non-sensitive product switches there. Never list secrets, URLs,
   certificate pinning, or SSL and transport security switches, because a
-  runtime flavor string can select a weaker flavor's value.
+  runtime flavor string can select a weaker flavor's value. Put those keys in
+  `buildTimeKeys` instead. The build fails for any flavor-dependent key listed
+  in neither `keys` nor `buildTimeKeys`, so a new security switch needs an
+  explicit choice.
 
 ## Current mitigations in the codebase
 

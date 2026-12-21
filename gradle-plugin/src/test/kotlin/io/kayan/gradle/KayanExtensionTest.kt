@@ -367,9 +367,9 @@ class KayanExtensionTest {
     @Test
     fun targetsDslStoresRuntimeFlavorOnEveryConfigurableMapping() {
         val extension = createExtension()
-        val runtimeFlavor = KayanRuntimeFlavor("sample.hostFlavor", listOf("bundle_id"))
+        val runtimeFlavor = KayanRuntimeFlavor("sample.hostFlavor", listOf("bundle_id"), listOf("api"), listOf("prod"))
         val configure = Action<KayanTargetSourceSetSpec> { spec ->
-            spec.runtimeFlavor(runtimeFlavor.selector, runtimeFlavor.keys)
+            with(runtimeFlavor) { spec.runtimeFlavor(selector, keys, buildTimeKeys, flavors) }
         }
 
         extension.targets {

@@ -17,6 +17,32 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
+import java.io.Serializable
+
+/** A target's runtime flavor settings, flattened so they can be a serializable task input. */
+internal data class RuntimeFlavorTarget(
+    val targetName: String,
+    val selector: String,
+    val keys: List<String>,
+    val buildTimeKeys: List<String>,
+    val flavors: List<String>,
+) : Serializable {
+    @OptIn(ExperimentalKayanGenerationApi::class)
+    constructor(targetName: String, runtimeFlavor: KayanRuntimeFlavor) : this(
+        targetName = targetName,
+        selector = runtimeFlavor.selector,
+        keys = runtimeFlavor.keys.toList(),
+        buildTimeKeys = runtimeFlavor.buildTimeKeys.toList(),
+        flavors = runtimeFlavor.flavors.toList(),
+    )
+
+    @OptIn(ExperimentalKayanGenerationApi::class)
+    fun toRuntimeFlavor(): KayanRuntimeFlavor = KayanRuntimeFlavor(selector, keys, buildTimeKeys, flavors)
+
+    private companion object {
+        private const val serialVersionUID: Long = 1
+    }
+}
 
 @OptIn(ExperimentalKayanGenerationApi::class)
 internal fun registerKayanConfigValidation(project: Project, extension: KayanExtension) {
@@ -48,6 +74,14 @@ internal fun registerKayanConfigValidation(project: Project, extension: KayanExt
         task.targetNames.set(
             project.provider { extension.targetSourceSetMappings().map(KayanTargetSourceSetMapping::targetName) },
         )
+        task.flavor.set(extension.flavor)
+        task.runtimeFlavorTargets.set(
+            project.provider {
+                extension.targetSourceSetMappings().mapNotNull { mapping ->
+                    mapping.runtimeFlavor?.let { RuntimeFlavorTarget(mapping.targetName, it) }
+                }
+            },
+        )
     }
     project.tasks.named { taskName -> taskName == "check" }.configureEach { task ->
         task.dependsOn(validateTask)
@@ -77,6 +111,13 @@ internal abstract class ValidateKayanConfigTask : DefaultTask() {
     @get:Input
     public abstract val targetNames: ListProperty<String>
 
+    @get:Optional
+    @get:Input
+    public abstract val flavor: Property<String>
+
+    @get:Input
+    public abstract val runtimeFlavorTargets: ListProperty<RuntimeFlavorTarget>
+
     @TaskAction
     public fun validate() {
         val summary = validateEither().getOrElse { throw it.toGradleException() }
@@ -96,6 +137,8 @@ internal abstract class ValidateKayanConfigTask : DefaultTask() {
             configFormat = configFormat.get(),
             validationMode = validationMode.get(),
             configuredTargetNames = targetNames.get(),
+            runtimeFlavorTargets = runtimeFlavorTargets.get(),
+            buildFlavor = flavor.orNull,
         ).bind()
     }
 }

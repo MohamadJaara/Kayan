@@ -202,8 +202,35 @@ class KayanConfigValidationTest {
         assertIs<ConfigError.UnknownKey>(resolutionError(validate(base, mode = KayanValidationMode.STRICT)))
     }
 
-    private fun resolutionError(result: Either<GenerationError, String>): ConfigError =
-        assertIs<GenerationError.ConfigResolutionFailure>(assertIs<Either.Left<GenerationError>>(result).value).error
+    @Test
+    fun checksRuntimeFlavorClassificationForMappedTargets() {
+        val base = """
+            {"targets":{"ios":{"api_url":"ios"}},
+             "flavors":{"prod":{},"dev":{"targets":{"ios":{"api_url":"ios-dev"}}}}}
+        """.trimIndent()
+        val check = { buildTimeKeys: List<String>, flavors: List<String> ->
+            val runtimeTarget = RuntimeFlavorTarget("ios", "a.flavor", emptyList(), buildTimeKeys, flavors)
+            validate(
+                base = base,
+                targets = listOf("ios"),
+                runtimeFlavorTargets = listOf(runtimeTarget),
+                buildFlavor = " prod ",
+            )
+        }
+
+        val error = failure(check(emptyList(), emptyList()))
+        assertIs<PluginConfigurationError.UnclassifiedRuntimeFlavorKey>(error)
+        assertEquals(listOf("prod" to "\"ios\"", "dev" to "\"ios-dev\""), error.renderedValuesByFlavor)
+        assertIs<Either.Right<String>>(check(listOf("api_url"), emptyList()))
+        assertIs<Either.Right<String>>(check(emptyList(), listOf("prod")))
+        assertIs<PluginConfigurationError.RuntimeFlavorExcludesBuildFlavor>(failure(check(emptyList(), listOf("dev"))))
+    }
+
+    private fun failure(result: Either<KayanGradleError, String>): KayanGradleError =
+        assertIs<Either.Left<KayanGradleError>>(result).value
+
+    private fun resolutionError(result: Either<KayanGradleError, String>): ConfigError =
+        assertIs<GenerationError.ConfigResolutionFailure>(failure(result)).error
 
     private fun validate(
         base: String,
@@ -213,7 +240,9 @@ class KayanConfigValidationTest {
         format: ConfigFormat = ConfigFormat.JSON,
         fileExtension: String = "json",
         preventOverride: Boolean = false,
-    ): Either<GenerationError, String> {
+        runtimeFlavorTargets: List<RuntimeFlavorTarget> = emptyList(),
+        buildFlavor: String = "prod",
+    ): Either<KayanGradleError, String> {
         val directory = createTempDirectory(prefix = "kayan-validation-test").toFile()
         val baseFile = File(directory, "base.$fileExtension").apply { writeText(base) }
         val customFile = custom?.let { File(directory, "custom.$fileExtension").apply { writeText(it) } }
@@ -229,6 +258,15 @@ class KayanConfigValidationTest {
                 ).serialize(),
             ),
         )
-        return validateConfigEither(schema, baseFile, customFile, format, mode, targets)
+        return validateConfigEither(
+            schema = schema,
+            baseFile = baseFile,
+            customFile = customFile,
+            configFormat = format,
+            validationMode = mode,
+            configuredTargetNames = targets,
+            runtimeFlavorTargets = runtimeFlavorTargets,
+            buildFlavor = buildFlavor,
+        )
     }
 }
