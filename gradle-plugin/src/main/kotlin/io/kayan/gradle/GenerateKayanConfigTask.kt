@@ -314,8 +314,8 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             KayanRuntimeFlavor(
                 selector = selector.orEmpty(),
                 keys = keys,
-                buildTimeKeys = runtimeFlavorBuildTimeKeys.orNull.orEmpty(),
-                flavors = runtimeFlavorFlavors.orNull.orEmpty(),
+                buildTimeKeys = runtimeFlavorBuildTimeKeys.getOrElse(emptyList()),
+                flavors = runtimeFlavorFlavors.getOrElse(emptyList()),
             )
         }
     }

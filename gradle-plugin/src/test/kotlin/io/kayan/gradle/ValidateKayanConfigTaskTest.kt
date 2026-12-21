@@ -119,6 +119,27 @@ class ValidateKayanConfigTaskTest {
     }
 
     @Test
+    @OptIn(ExperimentalKayanGenerationApi::class)
+    fun wiresRuntimeFlavorTargetsAndBuildFlavorLazily() {
+        val project = ProjectBuilder.builder().build()
+        project.plugins.apply(KayanConfigPlugin::class.java)
+        project.extensions.getByType(KayanExtension::class.java).apply {
+            flavor.set("prod")
+            targets {
+                jvm()
+                ios { spec -> spec.runtimeFlavor("sample.hostFlavor", listOf("search"), listOf("api"), listOf("prod")) }
+            }
+        }
+        val task = project.tasks.named("validateKayanConfig", ValidateKayanConfigTask::class.java).get()
+
+        assertEquals("prod", task.flavor.get())
+        assertEquals(
+            listOf(RuntimeFlavorTarget("ios", "sample.hostFlavor", listOf("search"), listOf("api"), listOf("prod"))),
+            task.runtimeFlavorTargets.get(),
+        )
+    }
+
+    @Test
     fun sharedRootValidationDoesNotBorrowAnUnrelatedConsumerOverride() {
         val directory = createTempDirectory(prefix = "kayan-root-override-validation-test").toFile()
         val project = ProjectBuilder.builder().withProjectDir(directory).build()

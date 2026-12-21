@@ -19,8 +19,8 @@ internal fun validateConfigEither(
     configFormat: ConfigFormat,
     validationMode: KayanValidationMode,
     configuredTargetNames: List<String>,
-    runtimeFlavorTargets: List<RuntimeFlavorTarget> = emptyList(),
-    buildFlavor: String? = null,
+    runtimeFlavorTargets: List<RuntimeFlavorTarget>,
+    buildFlavor: String?,
 ): Either<KayanGradleError, String> = either {
     val baseText = readFileEither(baseFile).bind()
     val customText = customFile?.let { readFileEither(it).bind() }
