@@ -20,15 +20,20 @@ public data class KayanTargetSourceSetMapping(
  * Runtime flavor selection for one target mapping.
  *
  * Each listed key is generated as a `when` over [selector] with one branch per
- * flavor whose value differs from the build flavor, falling back to the build
- * flavor's value.
+ * flavor in [flavors] whose value differs from the build flavor, falling back to
+ * the build flavor's value. Every other key whose value differs across [flavors]
+ * must be listed in [buildTimeKeys], or generation and validation fail.
  */
 @ExperimentalKayanGenerationApi
-public data class KayanRuntimeFlavor(
+public data class KayanRuntimeFlavor @JvmOverloads constructor(
     /** Fully qualified name of a `String` or `String?` value visible in the mapped source set. */
     public val selector: String,
     /** Schema JSON keys whose generated `actual` values are selected at runtime. */
     public val keys: List<String>,
+    /** Schema JSON keys that may differ across [flavors] but intentionally keep the build flavor's value. */
+    public val buildTimeKeys: List<String> = emptyList(),
+    /** Flavors that ship on this target. Empty means every configured flavor. */
+    public val flavors: List<String> = emptyList(),
 )
 
 /** Mutable entry used inside `kayan { targetSourceSets { ... } }`. */
@@ -49,9 +54,19 @@ public abstract class KayanTargetSourceSetSpec {
      * [selector] is the fully qualified name of a `String` or `String?` value visible in
      * this source set. Unknown or missing flavors fall back to the configured build flavor.
      * Every flavor's value for [keys] is embedded in the binary, so list only non-sensitive keys.
+     *
+     * Any other key whose value differs across [flavors] must be listed in [buildTimeKeys],
+     * which keep the build flavor's value. [flavors] are the flavors that ship on this target;
+     * empty means every configured flavor.
      */
-    public fun runtimeFlavor(selector: String, keys: List<String>) {
-        runtimeFlavor = KayanRuntimeFlavor(selector = selector, keys = keys.toList())
+    @JvmOverloads
+    public fun runtimeFlavor(
+        selector: String,
+        keys: List<String>,
+        buildTimeKeys: List<String> = emptyList(),
+        flavors: List<String> = emptyList(),
+    ) {
+        runtimeFlavor = KayanRuntimeFlavor(selector, keys.toList(), buildTimeKeys.toList(), flavors.toList())
     }
 }
 

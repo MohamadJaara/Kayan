@@ -9,6 +9,7 @@ import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GenerateKayanConfigTaskTest {
@@ -314,6 +315,37 @@ class GenerateKayanConfigTaskTest {
             "declares raw kind 'BOOLEAN'",
             "schema expects 'STRING'",
         )
+    }
+
+    @Test
+    fun generateEmitsRuntimeFlavorBranchesOnlyForShippedFlavors() {
+        val projectDir = createTempDirectory(prefix = "kayan-runtime-flavor-task-test").toFile()
+        val task = configuredGenerateTask(
+            projectDir = projectDir,
+            baseConfig = """
+                {
+                  "flavors": {
+                    "prod": { "bundle_id": "com.example.prod" },
+                    "dev": { "bundle_id": "com.example.dev" },
+                    "fdroid": { "bundle_id": "com.example.fdroid" }
+                  }
+                }
+            """.trimIndent(),
+            schemaEntries = listOf(bundleIdEntry()),
+        ).apply {
+            declarationMode.set(KayanDeclarationMode.ACTUAL)
+            target.set("ios")
+            runtimeFlavorSelector.set("sample.hostFlavor")
+            runtimeFlavorKeys.set(listOf("bundle_id"))
+            runtimeFlavorFlavors.set(listOf("prod", "dev"))
+        }
+
+        task.generate()
+
+        val generated = File(projectDir, "build/generated/kayan/kotlin/sample/config/KayanConfig.kt").readText()
+        assertTrue(generated.contains("\"dev\" -> \"com.example.dev\""))
+        assertTrue(generated.contains("else -> \"com.example.prod\""))
+        assertFalse(generated.contains("fdroid"))
     }
 
     private fun configuredGenerateTask(

@@ -72,6 +72,10 @@ custom values, following the resolver's normal precedence. All sections are stil
 parsed and checked for types, unknown keys, unknown custom targets, and protected
 overrides, even if their target has no generation mapping.
 
+A mapping with `runtimeFlavor(...)` is also checked for keys that differ across
+its flavors but are not classified. See
+[Runtime flavor selection](../runtime-flavors/#unclassified-keys).
+
 Without generation mappings, the task resolves every target declared anywhere in
 the base file, across every base flavor. This allows standalone CI validation of
 target-aware files. Custom files may only use targets declared in the base file.

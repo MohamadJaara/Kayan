@@ -58,6 +58,14 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
     @get:Input
     public abstract val runtimeFlavorKeys: ListProperty<String>
 
+    @get:Optional
+    @get:Input
+    public abstract val runtimeFlavorBuildTimeKeys: ListProperty<String>
+
+    @get:Optional
+    @get:Input
+    public abstract val runtimeFlavorFlavors: ListProperty<String>
+
     @get:Input
     public abstract val className: Property<String>
 
@@ -131,7 +139,15 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
         val declarationNullability = resolveDeclarationNullabilityEither(inputs).bind()
         val resolvedFlavors = resolveFlavorsForEither(inputs).bind()
         val resolvedFlavor = resolvedFlavors?.let { requireResolvedFlavorEither(it, inputs.flavor).bind() }
-        writeGeneratedSourceEither(inputs, resolvedFlavors, resolvedFlavor, declarationNullability).bind()
+        val runtimeFlavorConfigs = inputs.runtimeFlavor?.let { selection ->
+            runtimeFlavorConfigsEither(
+                selection = selection,
+                resolved = requireNotNull(resolvedFlavors),
+                schema = inputs.schema,
+                targetName = requireNotNull(inputs.targetName),
+            ).bind()
+        }
+        writeGeneratedSourceEither(inputs, runtimeFlavorConfigs, resolvedFlavor, declarationNullability).bind()
     }
 
     private fun renderCustomPropertiesEither(
@@ -267,9 +283,10 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
         val mode = declarationMode.orNull ?: KayanDeclarationMode.OBJECT
         val targetName = loadTargetNameEither(target.orNull, mode).bind()
         val schema = requireSchemaEither(schemaEntries.orNull.orEmpty()).bind()
+        val buildFlavor = requireConfiguredEither(flavor.orNull, "flavor").bind()
         GenerationInputs(
             packageName = requirePackageNameEither(packageName.orNull).bind(),
-            flavor = requireConfiguredEither(flavor.orNull, "flavor").bind(),
+            flavor = buildFlavor,
             targetName = targetName,
             generatedTargetNames = generatedTargetNames.orNull.orEmpty().map(String::trim).filter(String::isNotEmpty)
                 .distinct(),
@@ -283,7 +300,7 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             validationMode = validationMode.orNull ?: KayanValidationMode.SUBSET,
             declarationMode = mode,
             runtimeFlavor = configuredRuntimeFlavor()?.let { runtimeFlavor ->
-                runtimeFlavorSelectionEither(runtimeFlavor, schema, targetName).bind()
+                runtimeFlavorSelectionEither(runtimeFlavor, schema, targetName, buildFlavor).bind()
             },
         )
     }
@@ -291,12 +308,21 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
     private fun configuredRuntimeFlavor(): KayanRuntimeFlavor? {
         val keys = runtimeFlavorKeys.orNull.orEmpty()
         val selector = runtimeFlavorSelector.orNull
-        return if (selector == null && keys.isEmpty()) null else KayanRuntimeFlavor(selector.orEmpty(), keys)
+        return if (selector == null && keys.isEmpty()) {
+            null
+        } else {
+            KayanRuntimeFlavor(
+                selector = selector.orEmpty(),
+                keys = keys,
+                buildTimeKeys = runtimeFlavorBuildTimeKeys.orNull.orEmpty(),
+                flavors = runtimeFlavorFlavors.orNull.orEmpty(),
+            )
+        }
     }
 
     private fun writeGeneratedSourceEither(
         inputs: GenerationInputs,
-        resolvedFlavors: ResolvedConfigsByFlavor?,
+        runtimeFlavorConfigs: List<ResolvedFlavorConfig>?,
         resolvedFlavor: ResolvedFlavorConfig?,
         declarationNullability: Map<ConfigDefinition, Boolean>,
     ): Either<GenerationError, Unit> = either {
@@ -308,9 +334,8 @@ internal abstract class GenerateKayanConfigTask : DefaultTask() {
             RuntimeFlavorBranches(
                 selector = selection.selector,
                 definitions = selection.definitions,
-                flavors = requireNotNull(resolvedFlavors).flavors.values
+                flavors = requireNotNull(runtimeFlavorConfigs)
                     .filter { flavorConfig -> flavorConfig.flavorName != inputs.flavor }
-                    .sortedBy(ResolvedFlavorConfig::flavorName)
                     .map { flavorConfig ->
                         RuntimeFlavorBranch(
                             resolvedFlavorConfig = flavorConfig,

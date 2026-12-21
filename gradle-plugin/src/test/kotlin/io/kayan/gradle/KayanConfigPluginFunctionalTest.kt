@@ -519,6 +519,7 @@ class KayanConfigPluginFunctionalTest {
                             runtimeFlavor(
                                 selector = "sample.config.hostFlavor",
                                 keys = listOf("feature_search_enabled", "brand_name", "max_workspace_count"),
+                                buildTimeKeys = listOf("bundle_id"),
                             )
                         }
                     }
@@ -581,6 +582,63 @@ class KayanConfigPluginFunctionalTest {
         )
         assertTrue(actualText.contains("public actual val MAX_WORKSPACE_COUNT: Int = 3"))
         assertTrue(actualText.contains("public actual val BUNDLE_ID: String = \"com.example.prod\""))
+    }
+
+    @Test
+    fun failsOnUnclassifiedRuntimeFlavorKeyUntilListedAsBuildTimeKey() {
+        val runtimeFlavorBuildScript = { extraArgument: String ->
+            buildScript(
+                kayanBlock = """
+                    packageName.set("sample.config")
+                    flavor.set("prod")
+                    targets {
+                        jvm {
+                            runtimeFlavor(
+                                selector = "sample.config.hostFlavor",
+                                keys = listOf("feature_search_enabled"),
+                                $extraArgument
+                            )
+                        }
+                    }
+                """.trimIndent(),
+            )
+        }
+        val projectDir = createProject(
+            buildScript = runtimeFlavorBuildScript(""),
+            baseJson = """
+                {
+                  "feature_search_enabled": false,
+                  "flavors": {
+                    "prod": { "bundle_id": "com.example.prod" },
+                    "dev": { "bundle_id": "com.example.dev", "feature_search_enabled": true }
+                  }
+                }
+            """.trimIndent(),
+            commonSource = "package sample",
+        )
+        File(projectDir, "src/jvmMain/kotlin/sample/config/HostFlavor.kt").apply {
+            parentFile.mkdirs()
+            writeText("package sample.config\n\nval hostFlavor: String? = null\n")
+        }
+
+        val failure = gradleRunner(projectDir, "validateKayanConfig", "generateKayanJvmMainConfig", "--continue")
+            .buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, failure.task(":validateKayanConfig")?.outcome)
+        assertEquals(TaskOutcome.FAILED, failure.task(":generateKayanJvmMainConfig")?.outcome)
+        assertTrue(
+            failure.output.contains(
+                "Kayan key 'bundle_id' differs across flavors for target 'jvm' " +
+                    "(prod=\"com.example.prod\", dev=\"com.example.dev\") but is not listed",
+            ),
+        )
+
+        File(projectDir, "build.gradle.kts")
+            .writeText(runtimeFlavorBuildScript("buildTimeKeys = listOf(\"bundle_id\"),"))
+        val result = gradleRunner(projectDir, "validateKayanConfig", "compileKotlinJvm").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":validateKayanConfig")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":generateKayanJvmMainConfig")?.outcome)
     }
 
     @Test

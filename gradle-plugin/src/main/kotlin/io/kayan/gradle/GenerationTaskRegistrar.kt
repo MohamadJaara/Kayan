@@ -83,6 +83,8 @@ internal class GenerationTaskRegistrar(
             spec.runtimeFlavor?.let { runtimeFlavor ->
                 task.runtimeFlavorSelector.set(runtimeFlavor.selector)
                 task.runtimeFlavorKeys.set(runtimeFlavor.keys)
+                task.runtimeFlavorBuildTimeKeys.set(runtimeFlavor.buildTimeKeys)
+                task.runtimeFlavorFlavors.set(runtimeFlavor.flavors)
             }
             if (spec.useConventions) {
                 task.kotlinPluginApplied.convention(spec.kotlinPluginApplied)

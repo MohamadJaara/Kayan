@@ -1,4 +1,4 @@
-@file:OptIn(io.kayan.ExperimentalKayanApi::class)
+@file:OptIn(io.kayan.ExperimentalKayanApi::class, ExperimentalKayanGenerationApi::class)
 
 package io.kayan.gradle
 
@@ -19,7 +19,9 @@ internal fun validateConfigEither(
     configFormat: ConfigFormat,
     validationMode: KayanValidationMode,
     configuredTargetNames: List<String>,
-): Either<GenerationError, String> = either {
+    runtimeFlavorTargets: List<RuntimeFlavorTarget> = emptyList(),
+    buildFlavor: String? = null,
+): Either<KayanGradleError, String> = either {
     val baseText = readFileEither(baseFile).bind()
     val customText = customFile?.let { readFileEither(it).bind() }
     val format = resolveConfigFormatEither(
@@ -51,6 +53,15 @@ internal fun validateConfigEither(
             validationMode = validationMode,
         ).mapLeft(GenerationError::ConfigResolutionFailure).bind()
         flavorCount = resolved.flavors.size
+        runtimeFlavorTargets.filter { it.targetName == targetName }.forEach { runtimeTarget ->
+            val selection = runtimeFlavorSelectionEither(
+                runtimeFlavor = runtimeTarget.toRuntimeFlavor(),
+                schema = schema,
+                targetName = runtimeTarget.targetName,
+                buildFlavor = buildFlavor,
+            ).bind()
+            runtimeFlavorConfigsEither(selection, resolved, schema, runtimeTarget.targetName).bind()
+        }
     }
 
     val scope = if (targets.isEmpty()) {
