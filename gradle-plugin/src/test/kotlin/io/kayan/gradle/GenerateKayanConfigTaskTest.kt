@@ -334,6 +334,7 @@ class GenerateKayanConfigTaskTest {
             schemaEntries = listOf(bundleIdEntry()),
         ).apply {
             declarationMode.set(KayanDeclarationMode.ACTUAL)
+            flavor.set(" prod ")
             target.set("ios")
             runtimeFlavorSelector.set("sample.hostFlavor")
             runtimeFlavorKeys.set(listOf("bundle_id"))
